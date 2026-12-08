@@ -1,0 +1,61 @@
+server:
+  port: 8000
+
+spring:
+  application:
+    name: transfer-service
+
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:palitan}
+    username: ${DB_USER:palitan}
+    password: ${DB_PASSWORD:palitan}
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+  # Snake_case JSON on the wire (sender_account, created_at, ...) so the API
+  # contract is identical to the Python version -- the Angular frontend
+  # doesn't need to know or care which backend is running.
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+    default-property-inclusion: non_null
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        spring.json.add.type.headers: false
+    consumer:
+      group-id: transfer-service-status-updater
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
+        spring.json.trusted.packages: "*"
+        spring.json.use.type.headers: false
+        spring.json.value.default.type: java.util.LinkedHashMap
+
+app:
+  cors:
+    allowed-origins: ${ALLOWED_ORIGINS:*}
+  topics:
+    transfer-requested: transfer.requested
+    payment-started: payment.started
+    payment-result: payment.result
+  outbox:
+    producer: transfer-service
+    poll-interval-ms: 500
+    batch-size: 50
+
+springdoc:
+  swagger-ui:
+    path: /docs
